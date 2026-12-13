@@ -229,15 +229,22 @@ def hero_rpg():
     return svg(1200, 420, b, NAME_ALT, css)
 
 
-def hero_platformer():
+def hero_platformer(mobile=False):
+    # mobile: 480 wide, name stacked, the world (same 1200px loop, just cropped) shifted down by dy
+    W, H, dy, rx = (480, 520, 100, 100) if mobile else (1200, 420, 0, 260)
     rnd = random.Random(3)
     b = ''
     clouds = [(rnd.randrange(0, 1200, 4), rnd.randrange(40, 240, 4)) for _ in range(5)]
     b += g('scroll', f'<g opacity=".6">{looped(clouds, lambda x, y: sprite(CLOUD, x, y, 6))}</g>', 'animation-duration:120s')
-    b += text('SCORE 015000', 40, 24, 3, 'f') + text('◆X15', 420, 24, 3, 'c')
-    b += text('WORLD 1-1', 700, 24, 3, 'f') + text('TIME ∞', 1160, 24, 3, 'f', 'end')
-    b += title('JAY SINHA', 600, 70, 10, 'a', 'b', 'middle')
-    b += text('AI ENGINEER · FULLSTACK DEV', 600, 156, 3, 'f', 'middle')
+    if mobile:
+        b += text('SCORE 015000', 24, 20, 2, 'f') + text('◆X15', 456, 20, 2, 'c', 'end')
+        b += title('JAY', 240, 52, 10, 'a', 'b', 'middle') + title('SINHA', 240, 136, 10, 'a', 'b', 'middle')
+        b += text('AI ENGINEER', 240, 226, 3, 'f', 'middle') + text('FULLSTACK DEV', 240, 254, 3, 'f', 'middle')
+    else:
+        b += text('SCORE 015000', 40, 24, 3, 'f') + text('◆X15', 420, 24, 3, 'c')
+        b += text('WORLD 1-1', 700, 24, 3, 'f') + text('TIME ∞', 1160, 24, 3, 'f', 'end')
+        b += title('JAY SINHA', 600, 70, 10, 'a', 'b', 'middle')
+        b += text('AI ENGINEER · FULLSTACK DEV', 600, 156, 3, 'f', 'middle')
     # the world: everything here scrolls 1200px per 12s (100px/s)
     world = ('<rect x="0" y="356" width="2400" height="8" class="r"/>'
              '<rect x="0" y="364" width="2400" height="56" fill="url(#brick)"/>')
@@ -249,14 +256,14 @@ def hero_platformer():
                     + text('JOULEWORX >', x + 75, 282, 2, 'c', 'middle'))
     css = ''
     for i, x0 in enumerate((330, 370, 410, 620, 1060, 1100)):
-        hit = ((x0 - 280) / 100) % 12          # seconds until this token reaches the runner
+        hit = ((x0 - rx - 20) / 100) % 12      # seconds until this token reaches the runner
         p1, p2 = hit / 12 * 100, (hit + 3) / 12 * 100
         kf = (f'0%{{opacity:1}}{p1:.3f}%{{opacity:0}}{p2:.3f}%{{opacity:1}}' if p2 <= 100 else
               f'0%{{opacity:0}}{p2 - 100:.3f}%{{opacity:1}}{p1:.3f}%{{opacity:0}}')
         css += f'@keyframes tk{i}{{{kf}}}.tk{i}{{animation:tk{i} 12s steps(1) infinite}}'
         world += looped([(x0, 0)], lambda x, _: g(f'tk{i}', g('spin', text('◆', x, 300, 4, 'c'))))
-    b += g('scroll', world, 'animation-duration:12s')
-    b += g('jump', g('fa', sprite(RUN[0], 260, 286, 5)) + g('fb', sprite(RUN[1], 260, 286, 5)))
+    b += (f'<g transform="translate(0 {dy})">' + g('scroll', world, 'animation-duration:12s')
+          + g('jump', g('fa', sprite(RUN[0], rx, 286, 5)) + g('fb', sprite(RUN[1], rx, 286, 5))) + '</g>')
     brick = ('<pattern id="brick" width="32" height="32" patternUnits="userSpaceOnUse">'
              '<rect width="32" height="32" class="p"/><rect y="14" width="32" height="2" class="d"/>'
              '<rect y="30" width="32" height="2" class="d"/><rect x="16" width="2" height="14" class="d"/>'
@@ -264,7 +271,7 @@ def hero_platformer():
     css += ('@keyframes jump{0%,60%,100%{transform:translateY(0)}70%,78%{transform:translateY(-46px)}88%{transform:translateY(0)}}'
             '.jump{animation:jump 2.4s infinite}'
             '@keyframes spin{50%{transform:scaleX(.2)}}.spin{animation:spin .8s steps(2) infinite;transform-box:fill-box;transform-origin:center}')
-    return svg(1200, 420, b, NAME_ALT, css, brick)
+    return svg(W, H, b, NAME_ALT, css, brick)
 
 
 # ---------------------------------------------------------------- stats panel (1200x600)
@@ -341,18 +348,19 @@ def middle(mid):
     return b
 
 
-def inventory(wx, ww, sw, dsc):
-    """Cursor walks the 5x3 grid; the description line follows it."""
-    b = window(wx, 80, ww, 300, 'INVENTORY')
-    x0 = wx + (ww - (5 * (sw + 4) - 4)) // 2
+def inventory(wx, ww, sw, dsc, cols=5):
+    """Cursor walks the grid; the description line follows it. Window grows with the row count."""
     n, per = len(ITEMS), 1.5
+    desc_y = 106 + -(-n // cols) * 66 + 26
+    b = window(wx, 80, ww, desc_y - 30, 'INVENTORY')
+    x0 = wx + (ww - (cols * (sw + 4) - 4)) // 2
     kf = ''
     for i, (lbl, desc) in enumerate(ITEMS):
-        x, y = x0 + i % 5 * (sw + 4), 106 + i // 5 * 66
+        x, y = x0 + i % cols * (sw + 4), 106 + i // cols * 66
         b += f'<rect x="{x}" y="{y}" width="{sw}" height="62" class="k sd" stroke-width="2"/>' + text(lbl, x + sw // 2, y + 24, 2, 'abcr'[i % 4], 'middle')
         kf += f'{i * 100 / n:.3f}%{{transform:translate({x - x0}px,{y - 106}px)}}'
         assert len(desc) <= 26, desc
-        b += g('dsc', text(desc, wx + 20, 330, dsc, 'f'), f'animation-delay:{i * per - n * per:.1f}s' + (';opacity:1' if i == 0 else ''))
+        b += g('dsc', text(desc, wx + 20, desc_y, dsc, 'f'), f'animation-delay:{i * per - n * per:.1f}s' + (';opacity:1' if i == 0 else ''))
     b += g('cur', f'<rect x="{x0 - 2}" y="104" width="{sw + 4}" height="66" fill="none" class="sc" stroke-width="4"/>')
     css = (f'@keyframes cur{{{kf}}}.cur{{animation:cur {n * per}s steps(1) infinite}}'
            f'@keyframes show{{0%{{opacity:1}}{100 / n:.3f}%{{opacity:0}}}}.dsc{{opacity:0;animation:show {n * per}s steps(1) infinite}}')
@@ -374,32 +382,61 @@ def stats(mid=None, bars=None):
         b += text(year, 80, y, 2, cls) + text(org, 170, y, 2, cls) + text(role, 390, y, 2, cls) + (text(desc, 680, y, 2, 'c') if cls == 'a' else g('dim', text(desc, 680, y, 2, 'f')))
         if icon == '▶':
             b += g('blink', text('_', 680 + len(desc) * 12 + 6, y, 2, 'a'))
-    tick = ('<pattern id="tick" width="8" height="8" patternUnits="userSpaceOnUse">'
-            '<rect x="6" width="2" height="8" class="k"/></pattern>')
-    css += '.dim{opacity:.55}@keyframes pop{from{opacity:0}}.seg{animation:pop .2s steps(1) backwards}'
-    return svg(1200, 600, b, 'Player stats: hero card, inventory (tech stack) and quest log (work history)', css, tick)
+    css += STATS_CSS
+    return svg(1200, 600, b, STATS_ALT, css, TICK)
+
+
+TICK = ('<pattern id="tick" width="8" height="8" patternUnits="userSpaceOnUse">'
+        '<rect x="6" width="2" height="8" class="k"/></pattern>')
+STATS_CSS = '.dim{opacity:.55}@keyframes pop{from{opacity:0}}.seg{animation:pop .2s steps(1) backwards}'
+STATS_ALT = 'Player stats: hero card, inventory (tech stack) and quest log (work history)'
+
+
+def stats_mobile():
+    """480 wide, everything stacked: hero card, 3-column inventory, 2-line quest entries."""
+    b = text('PLAYER STATUS', 240, 26, 4, 'a', 'middle')
+    b += f'<g transform="translate(15 0)">{hero_card(False, STATS_BARS)}</g>'   # narrow card (30..420) centred
+    inv, css = inventory(45, 390, 100, 2, cols=3)                               # window 80..512
+    b += f'<g transform="translate(0 330)">{inv}</g>'                           # -> 410..842
+    qy = 872
+    b += window(45, qy, 390, 30 + len(QUESTS) * 52 + 6, 'QUEST LOG')
+    for i, (icon, year, org, role, _) in enumerate(QUESTS):
+        y, active = qy + 30 + i * 52, icon == '▶'
+        b += g('blink', text(icon, 65, y, 2, 'c')) if active else text(icon, 65, y, 2, 'r')
+        b += text(f'{year} · {org}', 95, y, 2, 'a' if active else 'f')
+        b += text(role, 95, y + 20, 2, 'c') if active else g('dim', text(role, 95, y + 20, 2, 'f'))
+        if active:
+            b += g('blink', text('_', 95 + len(role) * 12 + 6, y + 20, 2, 'a'))
+    return svg(480, qy + 30 + len(QUESTS) * 52 + 36, b, STATS_ALT, css + STATS_CSS, TICK)
 
 
 # ---------------------------------------------------------------- section headers + buttons
-def continue_hdr():
-    b = text('CONTINUE?', 400, 22, 6, 'f')
+def continue_hdr(w=1200):
+    sc = 6 if w > 600 else 5
+    cw = (9 * 6 - 1) * sc                      # width of 'CONTINUE?'
+    x = (w - cw - 11 * sc) // 2
+    b = text('CONTINUE?', x, 22, sc, 'f')
     for k in range(10):
-        b += g('cd', text(str(9 - k), 766, 22, 6, 'c'), f'animation-delay:{k - 10}s' + (';opacity:1' if k == 0 else ''))
-    b += g('blink', text('PRESS A BUTTON BELOW', 600, 74, 2, 'a', 'middle'))
+        b += g('cd', text(str(9 - k), x + cw + 6 * sc, 22, sc, 'c'), f'animation-delay:{k - 10}s' + (';opacity:1' if k == 0 else ''))
+    b += g('blink', text('PRESS A BUTTON BELOW', w // 2, 74, 2, 'a', 'middle'))
     css = '@keyframes cd{0%{opacity:1}10%{opacity:0}}.cd{opacity:0;animation:cd 10s steps(1) infinite}'
-    return svg(1200, 100, b, 'continue? — reach me', css)
+    return svg(w, 100, b, 'continue? — reach me', css)
 
 
-def activity_hdr():
-    b = text('BONUS STAGE', 600, 16, 3, 'c', 'middle') + title('GITHUB ACTIVITY', 600, 46, 6, 'a', 'b', 'middle')
-    return svg(1200, 100, b, 'github activity')
+def activity_hdr(w=1200):
+    sc = 6 if w > 600 else 4
+    b = text('BONUS STAGE', w // 2, 16, 3, 'c', 'middle') + title('GITHUB ACTIVITY', w // 2, 46, sc, 'a', 'b', 'middle')
+    return svg(w, 100, b, 'github activity')
 
 
 LINKS = [('linkedin', 'IN', 'LINKEDIN'), ('email', '@', 'EMAIL'), ('portfolio', '◆', 'PORTFOLIO'),
          ('blog', '#', 'BLOG'), ('x', 'X', 'X'), ('reddit', 'R', 'REDDIT')]
 
 
-def button(key, label):
+def button(key, label, mobile=False):
+    if mobile:  # 112x48 so three fit in one row on a ~360px phone
+        label = 'SITE' if label == 'PORTFOLIO' else label
+        return svg(112, 48, text(label, 56, 17, 2, 'a', 'middle'), label.lower())
     b = ('<rect x="12" y="10" width="28" height="28" class="a"/>' + text(key, 26, 17, 2, 'k', 'middle')
          + text(label, 52, 17, 2, 'f'))
     return svg(180, 48, b, label.lower())
@@ -421,8 +458,13 @@ def build(out, pal, suffix=''):
     write(out / f'stats{suffix}.svg', stats())
     write(out / f'continue{suffix}.svg', continue_hdr())
     write(out / f'activity{suffix}.svg', activity_hdr())
+    # -m = phone versions, picked by <picture> in the README below 600px
+    write(out / f'stats-m{suffix}.svg', stats_mobile())
+    write(out / f'continue-m{suffix}.svg', continue_hdr(480))
+    write(out / f'activity-m{suffix}.svg', activity_hdr(480))
     for name, key, label in LINKS:
         write(out / f'btn-{name}{suffix}.svg', button(key, label))
+        write(out / f'btn-{name}-m{suffix}.svg', button(key, label, mobile=True))
 
 
 def preview(out):
@@ -469,5 +511,7 @@ if __name__ == '__main__':
     else:
         P = PALETTES[PALETTE]
         write(here / 'hero.svg', HEROES[WORLD]())
+        if WORLD == 'platformer':  # ponytail: only the platformer has a phone layout; add one per world if you switch
+            write(here / 'hero-m.svg', hero_platformer(mobile=True))
         build(here, PALETTE)
         print('wrote', WORLD, PALETTE)
